@@ -135,6 +135,8 @@ function requireActiveUser(req, res, db, action, resourceType, resourceId) {
 function serveStatic(req, res, pathname) {
   let target;
   if (pathname === '/' || pathname === '/index.html') {
+    target = path.join(PUBLIC_DIR, 'app', 'index.html');
+  } else if (pathname === '/portal' || pathname === '/portal/') {
     target = path.join(PUBLIC_DIR, 'index.html');
   } else if (pathname === '/app' || pathname === '/app/') {
     target = path.join(PUBLIC_DIR, 'app', 'index.html');

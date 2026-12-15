@@ -8,6 +8,10 @@
     overview: null,
     announcements: [],
     reports: [],
+    users: [],
+    auditLogs: [],
+    repFilter: 'all',
+    mgrAreaTab: 'areas',
     chat: [
       { sender: 'bot', text: 'Xin chào! Tôi là Trợ lý ảo Công an Phường Hòa Bình. Bạn cứ hỏi tự nhiên như: nhà ở đường nào thì ai là CSKV, làm tạm trú mất bao lâu, hàng xóm mở loa ồn xử lý sao, hoặc kiểm tra tiến độ phản ánh của bạn nhé!' }
     ],
@@ -62,6 +66,17 @@
     if (d.open) d.close();
   }
 
+  function isManager() {
+    return Boolean(appState.user && ['officer', 'unit_admin'].includes(appState.user.role));
+  }
+
+  function roleLabel(role) {
+    if (role === 'unit_admin') return 'Quản trị đơn vị';
+    if (role === 'officer') return 'Cán bộ CSKV';
+    if (role === 'citizen') return 'Người dân';
+    return 'Khách';
+  }
+
   async function refreshData() {
     const [meRes, ovRes, annRes] = await Promise.all([
       api('/api/auth/me').catch(() => ({ user: null })),
@@ -71,25 +86,121 @@
     appState.user = meRes.user;
     appState.overview = ovRes;
     appState.announcements = annRes.announcements || [];
-    if (appState.user && appState.user.role === 'citizen') {
+    if (appState.user) {
       const repRes = await api('/api/reports').catch(() => ({ reports: [] }));
       appState.reports = repRes.reports || [];
+      if (appState.user.role === 'unit_admin') {
+        const [uRes, aRes] = await Promise.all([
+          api('/api/users').catch(() => ({ users: [] })),
+          api('/api/audit-logs').catch(() => ({ audit_logs: [] }))
+        ]);
+        appState.users = uRes.users || [];
+        appState.auditLogs = aRes.audit_logs || [];
+      } else {
+        appState.users = [];
+        appState.auditLogs = [];
+      }
     } else {
       appState.reports = [];
+      appState.users = [];
+      appState.auditLogs = [];
     }
+
+    const mgrTabs = ['mgr_dashboard', 'mgr_reports', 'mgr_announcements', 'mgr_areas', 'profile'];
+    const citTabs = ['home', 'reports', 'chat', 'portal', 'profile'];
+    if (isManager()) {
+      if (!mgrTabs.includes(appState.tab)) {
+        appState.tab = 'mgr_dashboard';
+        appState.subView = null;
+      }
+    } else {
+      if (!citTabs.includes(appState.tab)) {
+        appState.tab = 'home';
+        appState.subView = null;
+      }
+    }
+
     updateHeader();
+    renderBottomNav();
     render();
   }
 
   function updateHeader() {
     const u = appState.user;
-    document.getElementById('app-greet').textContent = u ? `Xin chào, ${u.full_name}` : 'Chế độ Khách (Chưa đăng nhập)';
-    document.getElementById('btn-auth-action').textContent = u ? 'Đăng xuất' : 'Đăng nhập';
+    document.getElementById('app-greet').textContent = u
+      ? `${roleLabel(u.role)} · ${u.full_name}`
+      : 'Chế độ Khách (Chưa đăng nhập)';
+    document.getElementById('btn-auth-action').textContent = u ? 'Đổi / Thoát' : 'Đăng nhập';
+
+    const banner = document.getElementById('header-banner');
+    if (!banner) return;
+    if (isManager()) {
+      const openCount = appState.reports.filter((r) => !['closed', 'rejected'].includes(r.status)).length;
+      banner.innerHTML = `
+        <div class="role-banner">
+          <div>
+            <strong>🛡️ CHẾ ĐỘ ${u.role === 'unit_admin' ? 'QUẢN TRỊ ĐƠN VỊ' : 'CÁN BỘ CSKV'}</strong>
+            <span>${openCount} hồ sơ phản ánh đang cần theo dõi/xử lý</span>
+          </div>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-banner-reports">Xử lý ngay</button>
+        </div>
+      `;
+      const btn = document.getElementById('btn-banner-reports');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          appState.subView = null;
+          appState.tab = 'mgr_reports';
+          render();
+        });
+      }
+    } else {
+      banner.innerHTML = `
+        <a href="tel:02438251113" class="sos-bar">
+          <span class="sos-icon">📞</span>
+          <div class="sos-text">
+            <strong>Gọi khẩn cấp ca trực · 024 3825 1113</strong>
+            <span>Nguy hiểm đến tính mạng? Gọi ngay 113</span>
+          </div>
+        </a>
+      `;
+    }
+  }
+
+  function renderBottomNav() {
+    const nav = document.getElementById('app-bottom-nav');
+    if (!nav) return;
+    const items = isManager()
+      ? [
+          { tab: 'mgr_dashboard', ico: '📊', lbl: 'Tổng quan' },
+          { tab: 'mgr_reports', ico: '📝', lbl: 'Xử lý' },
+          { tab: 'mgr_announcements', ico: '📢', lbl: 'Cổng tin' },
+          { tab: 'mgr_areas', ico: '👮', lbl: appState.user.role === 'unit_admin' ? 'Quản trị' : 'Địa bàn' },
+          { tab: 'profile', ico: '👤', lbl: 'Cá nhân' }
+        ]
+      : [
+          { tab: 'home', ico: '🏠', lbl: 'Trang chủ' },
+          { tab: 'reports', ico: '📝', lbl: 'Phản ánh' },
+          { tab: 'chat', ico: '🤖', lbl: 'Trợ lý ảo' },
+          { tab: 'portal', ico: '📢', lbl: 'Tin tức' },
+          { tab: 'profile', ico: '👤', lbl: 'Cá nhân' }
+        ];
+    nav.innerHTML = items
+      .map(
+        (it) => `<button class="bnav-item ${appState.tab === it.tab ? 'active' : ''}" data-tab="${it.tab}" type="button"><span>${it.ico}</span><small>${it.lbl}</small></button>`
+      )
+      .join('');
+    nav.querySelectorAll('.bnav-item').forEach((b) => {
+      b.addEventListener('click', () => {
+        appState.subView = null;
+        appState.tab = b.dataset.tab;
+        render();
+      });
+    });
   }
 
   function openLoginModal() {
     openModal(
-      'Đăng nhập App Người dân',
+      'Đăng nhập Công an số',
       `
       <form id="login-form">
         <div class="field">
@@ -100,11 +211,36 @@
           <label>Mật khẩu</label>
           <input id="lg-pass" type="password" class="input" value="123456" required />
         </div>
-        <div class="meta" style="margin-bottom:12px;">Thử nhanh: <code>lan</code> (Chị Lan) hoặc <code>nam</code> (Anh Nam) · Mật khẩu: <code>123456</code></div>
+        <div class="quick-acc-group">
+          <div class="quick-acc-label">Chọn nhanh tài khoản thử nghiệm (MK: 123456):</div>
+          <div class="quick-acc-row">
+            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="lan">👤 Người dân (lan)</button>
+            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="nam">👤 Người dân (nam)</button>
+            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="minh">👮 CSKV (minh)</button>
+            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="huong">👮 CSKV (huong)</button>
+            <button type="button" class="btn btn-gold btn-sm" data-fill-acc="admin">🛡️ Quản trị (admin)</button>
+          </div>
+        </div>
         <button type="submit" class="btn btn-primary btn-full">Đăng nhập</button>
+        ${appState.user ? `<button type="button" id="btn-modal-logout" class="btn btn-outline btn-full" style="margin-top:8px;">Đăng xuất (Về chế độ Khách)</button>` : ''}
       </form>
       `
     );
+    const btnModalLogout = document.getElementById('btn-modal-logout');
+    if (btnModalLogout) {
+      btnModalLogout.addEventListener('click', async () => {
+        await api('/api/auth/logout', { method: 'POST' });
+        closeModal();
+        toast('Đã đăng xuất');
+        await refreshData();
+      });
+    }
+    document.querySelectorAll('[data-fill-acc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('lg-user').value = btn.dataset.fillAcc;
+        document.getElementById('lg-pass').value = '123456';
+      });
+    });
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -512,24 +648,455 @@
     `;
   }
 
+  function statusBadge(s) {
+    const [lbl, cls] = STATUS_MAP[s] || [s, 'pill-blue'];
+    return `<span class="pill ${cls}">● ${esc(lbl)}</span>`;
+  }
+
+  function buildDecorativeQR(seedStr) {
+    const size = 21;
+    let hash = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      hash ^= seedStr.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const isFinder = (r, c) =>
+      (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+    const finderBit = (r, c) => {
+      const lr = r < 7 ? r : r - (size - 7);
+      const lc = c < 7 ? c : c - (size - 7);
+      return lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+    };
+    let rects = '';
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        let on = false;
+        if (isFinder(r, c)) on = finderBit(r, c);
+        else {
+          const v = Math.imul(hash ^ (r * 31 + c * 17), 2654435761) >>> 0;
+          on = (v % 100) < 48;
+        }
+        if (on) rects += `<rect x="${c + 2}" y="${r + 2}" width="1" height="1" fill="#102a21"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 ${size + 4} ${size + 4}" width="160" height="160" style="display:block;margin:0 auto;">${rects}</svg>`;
+  }
+
+  function renderMgrDashboard() {
+    const u = appState.user;
+    const total = appState.reports.length;
+    const waiting = appState.reports.filter((r) => ['pending_assignment', 'pending_acceptance'].includes(r.status)).length;
+    const active = appState.reports.filter((r) => r.status === 'in_progress').length;
+    const done = appState.reports.filter((r) => ['responded', 'closed'].includes(r.status)).length;
+    const priority = appState.reports.filter((r) => !['closed', 'rejected'].includes(r.status)).slice(0, 5);
+
+    return `
+      <div class="sec-title">Tổng quan nghiệp vụ · ${u.role === 'unit_admin' ? 'Toàn phường' : 'Địa bàn phụ trách'}</div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-num">${total}</div><div class="kpi-lbl">Tổng phản ánh</div></div>
+        <div class="kpi-card"><div class="kpi-num" style="color:#94620a;">${waiting}</div><div class="kpi-lbl">Chờ phân công / nhận</div></div>
+        <div class="kpi-card"><div class="kpi-num" style="color:#22549c;">${active}</div><div class="kpi-lbl">Đang xử lý</div></div>
+        <div class="kpi-card"><div class="kpi-num" style="color:#17694c;">${done}</div><div class="kpi-lbl">Đã phản hồi / đóng</div></div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-primary btn-sm" data-go-tab="mgr_reports" type="button">📝 Xử lý hồ sơ</button>
+        <button class="btn btn-outline btn-sm" id="btn-mgr-new-ann" type="button">+ ${u.role === 'unit_admin' ? 'Đăng thông báo' : 'Soạn bản nháp'}</button>
+        ${u.role === 'unit_admin' ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" href="/api/reports/export.csv">⬇ Xuất CSV</a>` : ''}
+      </div>
+
+      <div class="sec-title">
+        <span>Hồ sơ cần xử lý</span>
+        <button class="btn btn-outline btn-sm" data-go-tab="mgr_reports" type="button">Xem tất cả</button>
+      </div>
+      ${
+        priority.length === 0
+          ? '<div class="card"><div class="meta">Hiện không có hồ sơ tồn đọng.</div></div>'
+          : priority
+              .map(
+                (r) => `
+            <div class="card" data-open-mgr-rep="${esc(r.id)}" style="cursor:pointer;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <strong style="font-size:12.5px;color:var(--emerald);">#${esc(r.code)} · ${esc(r.area_name)}</strong>
+                ${statusBadge(r.status)}
+              </div>
+              <strong style="font-size:13.5px;display:block;margin-bottom:4px;">${esc(r.title)}</strong>
+              <div class="meta">👤 ${esc(r.sender_display)} · 👮 ${esc(r.assigned_officer_name || 'Chưa phân công')}</div>
+            </div>`
+              )
+              .join('')
+      }
+    `;
+  }
+
+  function renderMgrReports() {
+    const filters = [
+      ['all', 'Tất cả'],
+      ['pending_assignment', 'Chờ phân công'],
+      ['pending_acceptance', 'Chờ tiếp nhận'],
+      ['in_progress', 'Đang xử lý'],
+      ['responded', 'Đã phản hồi'],
+      ['closed', 'Đã đóng']
+    ];
+    const list = appState.repFilter === 'all'
+      ? appState.reports
+      : appState.reports.filter((r) => r.status === appState.repFilter);
+
+    return `
+      <div class="sec-title">
+        <span>Hồ sơ phản ánh (${list.length})</span>
+        ${appState.user.role === 'unit_admin' ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" href="/api/reports/export.csv">⬇ CSV</a>` : ''}
+      </div>
+      <div class="filter-row">
+        ${filters
+          .map(
+            ([k, lbl]) => `<button type="button" class="filter-chip ${appState.repFilter === k ? 'active' : ''}" data-rep-filter="${k}">${lbl}</button>`
+          )
+          .join('')}
+      </div>
+      ${
+        list.length === 0
+          ? '<div class="card"><div class="meta">Không có hồ sơ nào trong mục này.</div></div>'
+          : list
+              .map(
+                (r) => `
+            <div class="card" data-open-mgr-rep="${esc(r.id)}" style="cursor:pointer;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <strong style="font-size:12.5px;color:var(--emerald);">#${esc(r.code)} · ${esc(r.area_name)}</strong>
+                ${statusBadge(r.status)}
+              </div>
+              <strong style="font-size:13.5px;display:block;margin-bottom:4px;">${esc(r.title)}</strong>
+              <div class="meta" style="margin-bottom:4px;">📍 ${esc(r.location)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+                <span class="meta">👤 ${esc(r.sender_display)} ${r.is_anonymous ? '🔒' : ''}</span>
+                <span class="meta">👮 ${esc(r.assigned_officer_name || 'Chưa phân công')}</span>
+              </div>
+            </div>`
+              )
+              .join('')
+      }
+    `;
+  }
+
+  async function openMgrReportModal(reportId) {
+    try {
+      const { report: r } = await api(`/api/reports/${reportId}`);
+      const u = appState.user;
+      const areaOfficers = appState.overview.officers.filter(
+        (o) => !o.area_ids || o.area_ids.includes(r.area_id) || o.id === r.assigned_officer_id
+      );
+      const officerChoices = areaOfficers.length ? areaOfficers : appState.overview.officers;
+
+      let actionsHtml = '';
+      if (u.role === 'unit_admin') {
+        if (['pending_assignment', 'pending_acceptance', 'in_progress'].includes(r.status)) {
+          const isReassign = Boolean(r.assigned_officer_id);
+          actionsHtml = `
+            <div class="card" style="background:#f6faf7;margin-top:12px;">
+              <strong style="font-size:13px;display:block;margin-bottom:8px;">${isReassign ? 'Chuyển CSKV xử lý (reset về Chờ tiếp nhận)' : 'Phân công CSKV phụ trách'}</strong>
+              <div class="field">
+                <label>Chọn Cảnh sát khu vực</label>
+                <select id="m-officer" class="select">
+                  ${officerChoices.map((o) => `<option value="${esc(o.id)}" ${o.id === r.assigned_officer_id ? 'selected' : ''}>${esc(o.full_name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label>${isReassign ? 'Lý do chuyển cán bộ (Nội bộ) *' : 'Ghi chú nội bộ / Lý do từ chối'}</label>
+                <input id="m-reason" class="input" placeholder="Nhập lý do..." />
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="m-btn-assign" class="btn btn-primary btn-sm" type="button">${isReassign ? 'Xác nhận chuyển CSKV' : 'Phân công'}</button>
+                ${r.status === 'pending_assignment' ? `<button id="m-btn-reject" class="btn btn-danger btn-sm" type="button">Từ chối</button>` : ''}
+              </div>
+            </div>`;
+        } else if (r.status === 'responded') {
+          actionsHtml = `<div style="margin-top:12px;"><button id="m-btn-close" class="btn btn-primary btn-full" type="button">✓ Xác nhận đóng hồ sơ hoàn tất</button></div>`;
+        }
+      } else if (u.role === 'officer' && r.assigned_officer_id === u.id) {
+        if (r.status === 'pending_acceptance') {
+          actionsHtml = `<div style="margin-top:12px;"><button id="m-btn-accept" class="btn btn-primary btn-full" type="button">✓ Xác nhận tiếp nhận xử lý</button></div>`;
+        } else if (r.status === 'in_progress') {
+          actionsHtml = `
+            <div class="card" style="background:#f6faf7;margin-top:12px;">
+              <strong style="font-size:13px;display:block;margin-bottom:6px;">Gửi kết quả phản hồi cho người dân</strong>
+              <textarea id="m-response" class="textarea" rows="3" style="margin-bottom:8px;" placeholder="Nhập nội dung kết quả xử lý..."></textarea>
+              <button id="m-btn-respond" class="btn btn-primary btn-full" type="button">Gửi phản hồi</button>
+            </div>`;
+        }
+      }
+
+      openModal(
+        `Hồ sơ #${r.code}`,
+        `
+        <div style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;">
+          ${statusBadge(r.status)}
+          <span class="pill pill-green">${esc(r.area_name)}</span>
+          ${r.is_anonymous ? '<span class="pill pill-amber">🔒 Ẩn danh</span>' : ''}
+        </div>
+        <strong style="font-size:14.5px;display:block;margin-bottom:6px;">${esc(r.title)}</strong>
+        <div class="meta" style="color:var(--text);line-height:1.55;margin-bottom:10px;">
+          <div><strong>Người gửi:</strong> ${esc(r.sender_display)} ${r.citizen_phone ? `(${esc(r.citizen_phone)})` : ''}</div>
+          <div><strong>Địa điểm:</strong> ${esc(r.location)}</div>
+          <div><strong>Nội dung:</strong> ${esc(r.description)}</div>
+          <div><strong>CSKV:</strong> ${esc(r.assigned_officer_name || 'Chưa phân công')}</div>
+        </div>
+        ${
+          r.attachments && r.attachments.length
+            ? `<div style="margin-bottom:10px;"><strong style="font-size:12.5px;">Tệp đính kèm:</strong>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                  ${r.attachments
+                    .map((a) =>
+                      a.mime_type.startsWith('video/')
+                        ? `<video src="${esc(a.url)}" controls style="width:100%;max-height:180px;border-radius:8px;"></video>`
+                        : `<img src="${esc(a.url)}" alt="${esc(a.file_name)}" style="width:100%;max-width:240px;border-radius:8px;border:1px solid #ddd;" />`
+                    )
+                    .join('')}
+                </div></div>`
+            : ''
+        }
+        ${r.response ? `<div class="card" style="background:var(--emerald-soft);padding:10px;font-size:12.5px;"><strong>Kết quả phản hồi:</strong> ${esc(r.response)}</div>` : ''}
+        <strong style="font-size:12.5px;">Lịch sử xử lý (gồm nội bộ):</strong>
+        <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+          ${(r.events || []).map((e) => `<div style="padding:7px 9px;border:1px solid #e4eae6;border-radius:8px;font-size:12px;"><div class="meta">${esc(e.created_at)} ${e.is_public ? '' : '· <strong>Nội bộ</strong>'}</div>${esc(e.message)}</div>`).join('')}
+        </div>
+        ${actionsHtml}
+        `
+      );
+
+      const bindAct = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+      bindAct('m-btn-assign', async () => {
+        try {
+          await api(`/api/reports/${r.id}/assign`, {
+            method: 'POST',
+            body: JSON.stringify({ officer_id: document.getElementById('m-officer').value, reason: document.getElementById('m-reason').value.trim() })
+          });
+          closeModal(); toast('Đã phân công / chuyển CSKV thành công.'); await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+      bindAct('m-btn-reject', async () => {
+        try {
+          await api(`/api/reports/${r.id}/reject`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('m-reason').value.trim() }) });
+          closeModal(); toast('Đã từ chối hồ sơ.'); await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+      bindAct('m-btn-accept', async () => {
+        try {
+          await api(`/api/reports/${r.id}/accept`, { method: 'POST' });
+          closeModal(); toast('Đã xác nhận tiếp nhận (Đang xử lý).'); await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+      bindAct('m-btn-respond', async () => {
+        try {
+          await api(`/api/reports/${r.id}/respond`, { method: 'POST', body: JSON.stringify({ response: document.getElementById('m-response').value.trim() }) });
+          closeModal(); toast('Đã gửi phản hồi cho người dân.'); await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+      bindAct('m-btn-close', async () => {
+        try {
+          await api(`/api/reports/${r.id}/close`, { method: 'POST' });
+          closeModal(); toast('Đã đóng hồ sơ hoàn tất.'); await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  function openCreateAnnModal() {
+    const isAdmin = appState.user.role === 'unit_admin';
+    openModal(
+      isAdmin ? 'Đăng thông báo mới' : 'Soạn bản nháp thông báo',
+      `<form id="f-ann">
+        <div class="field"><label>Loại</label><select id="fn-type" class="select"><option>Cảnh báo lừa đảo</option><option>Văn bản</option><option>Thông báo</option><option>Tin tức</option></select></div>
+        <div class="field"><label>Tiêu đề *</label><input id="fn-title" class="input" required /></div>
+        <div class="field"><label>Nội dung *</label><textarea id="fn-content" class="textarea" rows="4" required></textarea></div>
+        <button type="submit" class="btn btn-primary btn-full">${isAdmin ? 'Công bố ngay' : 'Lưu bản nháp'}</button>
+      </form>`
+    );
+    document.getElementById('f-ann').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/announcements', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: document.getElementById('fn-type').value,
+            title: document.getElementById('fn-title').value.trim(),
+            content: document.getElementById('fn-content').value.trim()
+          })
+        });
+        closeModal(); toast('Đã lưu bài viết.'); await refreshData();
+      } catch (err) { toast(err.message); }
+    });
+  }
+
+  function renderMgrAnnouncements() {
+    const u = appState.user;
+    return `
+      <div class="sec-title">
+        <span>Cổng thông tin số (${appState.announcements.length})</span>
+        <button class="btn btn-primary btn-sm" id="btn-mgr-new-ann" type="button">+ ${u.role === 'unit_admin' ? 'Đăng bài' : 'Bản nháp'}</button>
+      </div>
+      ${appState.announcements
+        .map(
+          (a) => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <span class="pill ${a.type === 'Cảnh báo lừa đảo' ? 'pill-red' : 'pill-green'}">${esc(a.type)}</span>
+            ${a.status === 'published' ? '<span class="pill pill-green">Đã công bố</span>' : '<span class="pill pill-amber">Bản nháp</span>'}
+          </div>
+          <strong style="font-size:13.5px;display:block;margin-bottom:4px;">${esc(a.title)}</strong>
+          <div class="meta" style="margin-bottom:6px;">${esc(a.summary)}</div>
+          <div class="meta" style="margin-bottom:8px;">Tác giả: ${esc(a.author_name)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" data-open-ann="${esc(a.id)}" type="button">Xem</button>
+            ${u.role === 'unit_admin' && a.status === 'draft' ? `<button class="btn btn-primary btn-sm" data-pub-ann="${esc(a.id)}" type="button">Duyệt đăng</button>` : ''}
+            ${u.role === 'unit_admin' || (a.author_id === u.id && a.status === 'draft') ? `<button class="btn btn-danger btn-sm" data-del-ann="${esc(a.id)}" type="button">Xóa</button>` : ''}
+          </div>
+        </div>`
+        )
+        .join('')}
+    `;
+  }
+
+  function renderMgrAreas() {
+    const u = appState.user;
+    const isAdmin = u.role === 'unit_admin';
+    const tabs = [
+      ['areas', '👮 CSKV & Tổ'],
+      ['reception', '📅 Tiếp dân']
+    ];
+    if (isAdmin) {
+      tabs.push(['users', '🔑 Tài khoản'], ['audit', '🛡️ Audit Log'], ['qr', '📱 Mã QR']);
+    } else if (!['areas', 'reception'].includes(appState.mgrAreaTab)) {
+      appState.mgrAreaTab = 'areas';
+    }
+
+    let bodyHtml = '';
+    if (appState.mgrAreaTab === 'areas') {
+      bodyHtml = `
+        <div class="sec-title">
+          <span>CSKV & Địa bàn</span>
+          ${isAdmin ? `<button class="btn btn-primary btn-sm" id="btn-mgr-area-assign" type="button">+ Gắn CSKV</button>` : ''}
+        </div>
+        ${appState.overview.areas
+          .map((ar) => {
+            const offs = appState.overview.officers.filter((o) => (o.area_ids || []).includes(ar.id));
+            return `
+              <div class="card">
+                <strong style="font-size:13.5px;">${esc(ar.name)}</strong>
+                <div class="meta" style="margin:3px 0 6px;">${esc(ar.streets || '')}</div>
+                ${offs.length ? offs.map((o) => `<div style="font-size:12.5px;">👮 <strong>${esc(o.full_name)}</strong> · ${esc(o.phone)}</div>`).join('') : '<div class="meta">Chưa gắn CSKV</div>'}
+              </div>`;
+          })
+          .join('')}
+      `;
+    } else if (appState.mgrAreaTab === 'reception') {
+      bodyHtml = `
+        <div class="sec-title">
+          <span>Lịch tiếp dân</span>
+          ${isAdmin ? `<button class="btn btn-primary btn-sm" id="btn-mgr-add-rec" type="button">+ Thêm lịch</button>` : ''}
+        </div>
+        ${appState.overview.reception_schedule
+          .map(
+            (s) => `
+          <div class="card">
+            <strong style="font-size:13px;color:var(--emerald);">${esc(s.date)} · ${esc(s.time)}</strong>
+            <div style="font-size:13px;font-weight:600;margin:4px 0 2px;">${esc(s.officer)}</div>
+            <div class="meta">${esc(s.room)} · ${esc(s.topic)}</div>
+          </div>`
+          )
+          .join('')}
+      `;
+    } else if (appState.mgrAreaTab === 'users' && isAdmin) {
+      bodyHtml = `
+        <div class="sec-title">
+          <span>Tài khoản đơn vị (${appState.users.length})</span>
+          <button class="btn btn-primary btn-sm" id="btn-mgr-create-user" type="button">+ Tạo mới</button>
+        </div>
+        ${appState.users
+          .map(
+            (us) => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <strong>${esc(us.full_name)}</strong>
+              ${us.active ? '<span class="pill pill-green">Hoạt động</span>' : '<span class="pill pill-red">Đã khóa</span>'}
+            </div>
+            <div class="meta" style="margin-bottom:8px;"><code>${esc(us.username)}</code> · ${esc(roleLabel(us.role))} · ${esc(us.phone || '')}</div>
+            <button class="btn ${us.active ? 'btn-danger' : 'btn-primary'} btn-sm" data-toggle-user="${esc(us.id)}" data-next="${us.active ? 'false' : 'true'}" type="button">
+              ${us.active ? 'Khóa tài khoản' : 'Mở khóa'}
+            </button>
+          </div>`
+          )
+          .join('')}
+      `;
+    } else if (appState.mgrAreaTab === 'audit' && isAdmin) {
+      bodyHtml = `
+        <div class="sec-title">Nhật ký kiểm toán (${appState.auditLogs.length})</div>
+        ${appState.auditLogs
+          .slice(0, 40)
+          .map(
+            (l) => `
+          <div class="audit-item">
+            <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:3px;">
+              <strong>${esc(l.action)}</strong>
+              <span class="pill ${l.result === 'ALLOW' ? 'pill-green' : 'pill-red'}">${esc(l.result)}</span>
+            </div>
+            <div class="meta">${esc(l.actor_role || 'guest')} (${esc(l.actor_id || '-')}) · ${esc(l.resource_type)}:${esc(l.resource_id || '-')}</div>
+            <div class="meta">${esc(l.created_at)}</div>
+          </div>`
+          )
+          .join('')}
+      `;
+    } else if (appState.mgrAreaTab === 'qr' && isAdmin) {
+      const appUrl = window.location.origin;
+      bodyHtml = `
+        <div class="card" style="text-align:center;">
+          <strong style="font-size:14.5px;display:block;margin-bottom:6px;">Mã QR truy cập App Công an số</strong>
+          <div class="meta" style="margin-bottom:10px;">Quét để mở ngay ứng dụng hợp nhất cho Người dân &amp; Cán bộ</div>
+          ${buildDecorativeQR(appUrl)}
+          <div class="meta" style="margin-top:10px;word-break:break-all;"><code>${esc(appUrl)}</code></div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="filter-row">
+        ${tabs.map(([k, lbl]) => `<button type="button" class="filter-chip ${appState.mgrAreaTab === k ? 'active' : ''}" data-mgr-area-tab="${k}">${lbl}</button>`).join('')}
+      </div>
+      ${bodyHtml}
+    `;
+  }
+
   function renderProfileTab() {
     const u = appState.user;
     return `
       <div class="card">
-        <strong>${u ? esc(u.full_name) : 'Khách vãng lai'}</strong>
-        <div class="meta" style="margin:4px 0 12px;">${u ? `Tài khoản: ${esc(u.username)} · Vai trò: ${esc(u.role)} · SĐT: ${esc(u.phone)}` : 'Đăng nhập để gửi phản ánh và theo dõi hồ sơ cá nhân.'}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <strong>${u ? esc(u.full_name) : 'Khách vãng lai'}</strong>
+          <span class="pill ${isManager() ? 'pill-amber' : 'pill-green'}">${esc(roleLabel(u ? u.role : 'guest'))}</span>
+        </div>
+        <div class="meta" style="margin:4px 0 12px;">${u ? `Tài khoản: ${esc(u.username)} · SĐT: ${esc(u.phone || 'Chưa cập nhật')}` : 'Đăng nhập bằng tài khoản Người dân, CSKV hoặc Quản trị đơn vị ngay trên ứng dụng này.'}</div>
         ${
           u
             ? `<button id="btn-chpw-prof" class="btn btn-primary btn-full" style="margin-bottom:8px;" type="button">🔑 Đổi mật khẩu</button>
+               <button id="btn-switch-acc" class="btn btn-outline btn-full" style="margin-bottom:8px;" type="button">⇄ Chuyển tài khoản khác</button>
                <button id="btn-logout-prof" class="btn btn-outline btn-full" type="button">Đăng xuất</button>`
             : `<button id="btn-login-prof" class="btn btn-primary btn-full" type="button">Đăng nhập ngay</button>`
         }
       </div>
-      <div class="card">
-        <strong style="font-size:13.5px;">Chuyển sang Web Quản lý Cán bộ</strong>
-        <p class="meta">Dành cho Cảnh sát khu vực và Quản trị đơn vị xử lý phản ánh, duyệt tin và xem Audit Log.</p>
-        <a class="btn btn-outline btn-full" style="text-decoration:none;" href="/admin">Mở Web Quản lý (/admin) →</a>
-      </div>
+      ${
+        isManager()
+          ? `<div class="card">
+              <strong style="font-size:13.5px;">Giao diện bảng rộng cho máy tính</strong>
+              <p class="meta">Bạn đang thao tác đầy đủ chức năng quản lý trên App. Nếu dùng màn hình lớn, bạn vẫn có thể mở thêm bản máy tính.</p>
+              <a class="btn btn-outline btn-full" style="text-decoration:none;" href="/admin">🖥️ Mở bản máy tính (/admin) →</a>
+            </div>`
+          : `<div class="card">
+              <strong style="font-size:13.5px;">Bạn là Cán bộ CSKV / Quản trị?</strong>
+              <p class="meta">Đăng nhập bằng tài khoản cán bộ (<code>minh</code>, <code>huong</code>, <code>admin</code>) ngay tại đây — ứng dụng sẽ tự động mở các tab điều hành &amp; xử lý hồ sơ.</p>
+              <button id="btn-login-mgr" class="btn btn-gold btn-full" type="button">🛡️ Đăng nhập Cán bộ / Quản trị</button>
+            </div>`
+      }
     `;
   }
 
@@ -542,6 +1109,10 @@
     else if (appState.tab === 'reports') main.innerHTML = renderReportsTab();
     else if (appState.tab === 'chat') main.innerHTML = renderChatTab();
     else if (appState.tab === 'portal') main.innerHTML = renderPortalTab();
+    else if (appState.tab === 'mgr_dashboard') main.innerHTML = renderMgrDashboard();
+    else if (appState.tab === 'mgr_reports') main.innerHTML = renderMgrReports();
+    else if (appState.tab === 'mgr_announcements') main.innerHTML = renderMgrAnnouncements();
+    else if (appState.tab === 'mgr_areas') main.innerHTML = renderMgrAreas();
     else if (appState.tab === 'profile') main.innerHTML = renderProfileTab();
 
     bindEvents();
@@ -570,6 +1141,151 @@
 
     const btnPromptLogin = document.getElementById('btn-prompt-login') || document.getElementById('btn-login-prof');
     if (btnPromptLogin) btnPromptLogin.addEventListener('click', openLoginModal);
+
+    const btnLoginMgr = document.getElementById('btn-login-mgr');
+    if (btnLoginMgr) btnLoginMgr.addEventListener('click', openLoginModal);
+
+    const btnSwitchAcc = document.getElementById('btn-switch-acc');
+    if (btnSwitchAcc) btnSwitchAcc.addEventListener('click', openLoginModal);
+
+    document.querySelectorAll('[data-open-mgr-rep]').forEach((el) => {
+      el.addEventListener('click', () => openMgrReportModal(el.dataset.openMgrRep));
+    });
+    document.querySelectorAll('[data-rep-filter]').forEach((b) => {
+      b.addEventListener('click', () => {
+        appState.repFilter = b.dataset.repFilter;
+        render();
+      });
+    });
+    document.querySelectorAll('[data-mgr-area-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        appState.mgrAreaTab = b.dataset.mgrAreaTab;
+        render();
+      });
+    });
+
+    const btnMgrNewAnn = document.getElementById('btn-mgr-new-ann');
+    if (btnMgrNewAnn) btnMgrNewAnn.addEventListener('click', openCreateAnnModal);
+
+    document.querySelectorAll('[data-pub-ann]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api(`/api/announcements/${b.dataset.pubAnn}/publish`, { method: 'POST' });
+          toast('Đã duyệt và công bố lên Cổng thông tin số.');
+          await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+    });
+    document.querySelectorAll('[data-del-ann]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api(`/api/announcements/${b.dataset.delAnn}`, { method: 'DELETE' });
+          toast('Đã xóa bài viết.');
+          await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+    });
+
+    const btnAreaAssign = document.getElementById('btn-mgr-area-assign');
+    if (btnAreaAssign) {
+      btnAreaAssign.addEventListener('click', () => {
+        openModal(
+          'Gắn CSKV phụ trách địa bàn',
+          `<form id="f-area">
+            <div class="field"><label>Tổ dân phố</label><select id="fa-area" class="select">${appState.overview.areas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>Cảnh sát khu vực</label><select id="fa-off" class="select">${appState.overview.officers.map((o) => `<option value="${esc(o.id)}">${esc(o.full_name)}</option>`).join('')}</select></div>
+            <button type="submit" class="btn btn-primary btn-full">Lưu phân công</button>
+          </form>`
+        );
+        document.getElementById('f-area').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api(`/api/areas/${document.getElementById('fa-area').value}/assign-officer`, {
+              method: 'POST',
+              body: JSON.stringify({ officer_id: document.getElementById('fa-off').value })
+            });
+            closeModal(); toast('Đã gắn CSKV vào khu vực.'); await refreshData();
+          } catch (err) { toast(err.message); }
+        });
+      });
+    }
+
+    const btnAddRec = document.getElementById('btn-mgr-add-rec');
+    if (btnAddRec) {
+      btnAddRec.addEventListener('click', () => {
+        openModal(
+          'Gắn cán bộ tiếp dân',
+          `<form id="f-rec">
+            <div class="field"><label>Ngày tiếp dân *</label><input id="fr-date" class="input" placeholder="Thứ Sáu, 18/12/2026" required /></div>
+            <div class="field"><label>Khung giờ *</label><input id="fr-time" class="input" value="08:00 – 11:30" required /></div>
+            <div class="field"><label>Cán bộ tiếp dân *</label><input id="fr-off" class="input" placeholder="Thiếu tá Bùi Thị Mai Lan" required /></div>
+            <div class="field"><label>Nội dung *</label><input id="fr-topic" class="input" placeholder="Tiếp công dân định kỳ..." required /></div>
+            <button type="submit" class="btn btn-primary btn-full">Thêm lịch tiếp dân</button>
+          </form>`
+        );
+        document.getElementById('f-rec').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api('/api/reception-schedule', {
+              method: 'POST',
+              body: JSON.stringify({
+                date: document.getElementById('fr-date').value.trim(),
+                time: document.getElementById('fr-time').value.trim(),
+                officer: document.getElementById('fr-off').value.trim(),
+                topic: document.getElementById('fr-topic').value.trim()
+              })
+            });
+            closeModal(); toast('Đã gắn cán bộ vào lịch tiếp dân.'); await refreshData();
+          } catch (err) { toast(err.message); }
+        });
+      });
+    }
+
+    document.querySelectorAll('[data-toggle-user]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api(`/api/users/${b.dataset.toggleUser}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ active: b.dataset.next === 'true' })
+          });
+          toast('Đã cập nhật trạng thái tài khoản.');
+          await refreshData();
+        } catch (err) { toast(err.message); }
+      });
+    });
+
+    const btnCreateUser = document.getElementById('btn-mgr-create-user');
+    if (btnCreateUser) {
+      btnCreateUser.addEventListener('click', () => {
+        openModal(
+          'Tạo tài khoản mới',
+          `<form id="f-new-user">
+            <div class="field"><label>Tên đăng nhập *</label><input id="nu-user" class="input" required placeholder="ví dụ: canbo2" /></div>
+            <div class="field"><label>Họ và tên *</label><input id="nu-name" class="input" required placeholder="Trung úy Nguyễn Văn A" /></div>
+            <div class="field"><label>Vai trò *</label><select id="nu-role" class="select"><option value="officer">Cán bộ xử lý (CSKV)</option><option value="citizen">Người dân</option><option value="unit_admin">Quản trị đơn vị</option></select></div>
+            <div class="field"><label>Số điện thoại</label><input id="nu-phone" class="input" placeholder="0913 xxx xxx" /></div>
+            <div class="field"><label>Mật khẩu khởi tạo (>= 6 ký tự) *</label><input id="nu-pass" type="password" class="input" value="123456" required minlength="6" /></div>
+            <button type="submit" class="btn btn-primary btn-full">Tạo tài khoản</button>
+          </form>`
+        );
+        document.getElementById('f-new-user').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api('/api/users', {
+              method: 'POST',
+              body: JSON.stringify({
+                username: document.getElementById('nu-user').value.trim(),
+                full_name: document.getElementById('nu-name').value.trim(),
+                role: document.getElementById('nu-role').value,
+                phone: document.getElementById('nu-phone').value.trim(),
+                password: document.getElementById('nu-pass').value
+              })
+            });
+            closeModal(); toast('Đã tạo tài khoản mới thành công.'); await refreshData();
+          } catch (err) { toast(err.message); }
+        });
+      });
+    }
 
     const btnLogoutProf = document.getElementById('btn-logout-prof');
     if (btnLogoutProf) btnLogoutProf.addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); toast('Đã đăng xuất'); await refreshData(); });
@@ -671,22 +1387,8 @@
     });
   }
 
-  document.querySelectorAll('.bnav-item').forEach((b) => {
-    b.addEventListener('click', () => {
-      appState.subView = null;
-      appState.tab = b.dataset.tab;
-      render();
-    });
-  });
-
-  document.getElementById('btn-auth-action').addEventListener('click', async () => {
-    if (appState.user) {
-      await api('/api/auth/logout', { method: 'POST' });
-      toast('Đã đăng xuất');
-      await refreshData();
-    } else {
-      openLoginModal();
-    }
+  document.getElementById('btn-auth-action').addEventListener('click', () => {
+    openLoginModal();
   });
 
   document.getElementById('modal-close').addEventListener('click', closeModal);

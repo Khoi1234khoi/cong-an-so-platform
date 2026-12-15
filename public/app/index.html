@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <meta name="theme-color" content="#10382a" />
   <link rel="manifest" href="/app/manifest.json" />
-  <title>Công an số · App Người dân</title>
+  <title>Công an số · Phường Hòa Bình</title>
   <link rel="stylesheet" href="/app/app.css" />
 </head>
 <body>
@@ -23,20 +23,22 @@
           </div>
           <button id="btn-auth-action" class="btn-header-pill" type="button">Đăng nhập</button>
         </div>
-        <a href="tel:02438251113" class="sos-bar">
-          <span class="sos-icon">📞</span>
-          <div class="sos-text">
-            <strong>Gọi khẩn cấp ca trực · 024 3825 1113</strong>
-            <span>Nguy hiểm đến tính mạng? Gọi ngay 113</span>
-          </div>
-        </a>
+        <div id="header-banner">
+          <a href="tel:02438251113" class="sos-bar">
+            <span class="sos-icon">📞</span>
+            <div class="sos-text">
+              <strong>Gọi khẩn cấp ca trực · 024 3825 1113</strong>
+              <span>Nguy hiểm đến tính mạng? Gọi ngay 113</span>
+            </div>
+          </a>
+        </div>
       </header>
 
       <!-- Scrollable App Content -->
       <main id="app-main" class="app-main"></main>
 
-      <!-- Bottom Navigation Bar -->
-      <nav class="bottom-nav" aria-label="Điều hướng ứng dụng">
+      <!-- Dynamic Bottom Navigation Bar (switches automatically by role) -->
+      <nav id="app-bottom-nav" class="bottom-nav" aria-label="Điều hướng ứng dụng">
         <button class="bnav-item active" data-tab="home" type="button"><span>🏠</span><small>Trang chủ</small></button>
         <button class="bnav-item" data-tab="reports" type="button"><span>📝</span><small>Phản ánh</small></button>
         <button class="bnav-item" data-tab="chat" type="button"><span>🤖</span><small>Trợ lý ảo</small></button>
@@ -47,17 +49,17 @@
 
     <!-- Side helper note on Desktop -->
     <aside class="desktop-companion">
-      <div class="comp-badge">APP NGƯỜI DÂN · KẾT NỐI BACKEND THẬT</div>
+      <div class="comp-badge">ỨNG DỤNG HỢP NHẤT · NGƯỜI DÂN &amp; CÁN BỘ</div>
       <h2>Công an số Phường Hòa Bình</h2>
-      <p>Ứng dụng di động (Mobile Web / PWA) gọi trực tiếp các API trên máy chủ Node.js, lưu dữ liệu thật vào <code>db.json</code> và lưu ảnh/video vào <code>private_uploads/</code>.</p>
+      <p>Người dân, Cảnh sát khu vực và Quản trị đơn vị đều đăng nhập và sử dụng trực tiếp trên cùng một ứng dụng, tự động phân quyền theo vai trò (OWASP V2).</p>
       <div class="comp-box">
-        <strong>Tài khoản Người dân mẫu:</strong>
-        <div>• <code>lan</code> / <code>123456</code> (Chị Lan – có 3 phản ánh)</div>
-        <div>• <code>nam</code> / <code>123456</code> (Anh Nam – cùng Tổ 3, bị chặn xem hồ sơ Chị Lan)</div>
+        <strong>Tài khoản mẫu (Mật khẩu: <code>123456</code>):</strong>
+        <div>• <strong>Người dân:</strong> <code>lan</code> (Chị Lan), <code>nam</code> (Anh Nam)</div>
+        <div>• <strong>CSKV:</strong> <code>minh</code> (Đ/úy Minh), <code>huong</code> (Th/úy Hương)</div>
+        <div>• <strong>Quản trị:</strong> <code>admin</code> (Trung tá Trưởng phường)</div>
         <div style="margin-top:8px;">Hoặc xem thông tin công khai ở chế độ <strong>Khách</strong> không cần đăng nhập.</div>
       </div>
-      <a class="comp-link" href="/admin">🖥️ Mở Web Quản lý Cán bộ (/admin) →</a>
-      <a class="comp-link secondary" href="/">← Về trang chọn cổng</a>
+      <a class="comp-link secondary" href="/admin">🖥️ Giao diện Quản lý bản máy tính (/admin) →</a>
     </aside>
   </div>
 
