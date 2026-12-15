@@ -1,0 +1,13 @@
+{
+  "name": "cong-an-so-platform",
+  "version": "2.0.0",
+  "description": "Website quan ly va App Nguoi dan Cong an so (Backend Node.js + Phan quyen OWASP V2)",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "node backend/test_authz.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

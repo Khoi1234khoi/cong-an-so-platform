@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#10382a" />
+  <link rel="manifest" href="/app/manifest.json" />
+  <title>Công an số · App Người dân</title>
+  <link rel="stylesheet" href="/app/app.css" />
+</head>
+<body>
+  <div class="phone-stage">
+    <div class="phone-frame">
+      <!-- Top App Header -->
+      <header class="app-header">
+        <div class="header-top">
+          <div class="brand-row">
+            <div class="shield-badge">★</div>
+            <div>
+              <div class="greet" id="app-greet">Xin chào, Người dân</div>
+              <div class="ward-name" id="app-ward-name">Công an Phường Hòa Bình</div>
+            </div>
+          </div>
+          <button id="btn-auth-action" class="btn-header-pill" type="button">Đăng nhập</button>
+        </div>
+        <a href="tel:02438251113" class="sos-bar">
+          <span class="sos-icon">📞</span>
+          <div class="sos-text">
+            <strong>Gọi khẩn cấp ca trực · 024 3825 1113</strong>
+            <span>Nguy hiểm đến tính mạng? Gọi ngay 113</span>
+          </div>
+        </a>
+      </header>
+
+      <!-- Scrollable App Content -->
+      <main id="app-main" class="app-main"></main>
+
+      <!-- Bottom Navigation Bar -->
+      <nav class="bottom-nav" aria-label="Điều hướng ứng dụng">
+        <button class="bnav-item active" data-tab="home" type="button"><span>🏠</span><small>Trang chủ</small></button>
+        <button class="bnav-item" data-tab="reports" type="button"><span>📝</span><small>Phản ánh</small></button>
+        <button class="bnav-item" data-tab="chat" type="button"><span>🤖</span><small>Trợ lý ảo</small></button>
+        <button class="bnav-item" data-tab="portal" type="button"><span>📢</span><small>Tin tức</small></button>
+        <button class="bnav-item" data-tab="profile" type="button"><span>👤</span><small>Cá nhân</small></button>
+      </nav>
+    </div>
+
+    <!-- Side helper note on Desktop -->
+    <aside class="desktop-companion">
+      <div class="comp-badge">APP NGƯỜI DÂN · KẾT NỐI BACKEND THẬT</div>
+      <h2>Công an số Phường Hòa Bình</h2>
+      <p>Ứng dụng di động (Mobile Web / PWA) gọi trực tiếp các API trên máy chủ Node.js, lưu dữ liệu thật vào <code>db.json</code> và lưu ảnh/video vào <code>private_uploads/</code>.</p>
+      <div class="comp-box">
+        <strong>Tài khoản Người dân mẫu:</strong>
+        <div>• <code>lan</code> / <code>123456</code> (Chị Lan – có 3 phản ánh)</div>
+        <div>• <code>nam</code> / <code>123456</code> (Anh Nam – cùng Tổ 3, bị chặn xem hồ sơ Chị Lan)</div>
+        <div style="margin-top:8px;">Hoặc xem thông tin công khai ở chế độ <strong>Khách</strong> không cần đăng nhập.</div>
+      </div>
+      <a class="comp-link" href="/admin">🖥️ Mở Web Quản lý Cán bộ (/admin) →</a>
+      <a class="comp-link secondary" href="/">← Về trang chọn cổng</a>
+    </aside>
+  </div>
+
+  <!-- Native Dialog -->
+  <dialog id="app-modal" class="app-modal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <strong id="modal-title">Chi tiết</strong>
+        <button type="button" id="modal-close" class="modal-x">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </dialog>
+
+  <div id="toast-box" class="toast-box"></div>
+  <script src="/app/app.js"></script>
+</body>
+</html>

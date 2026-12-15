@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Công an số · Web Quản lý Cán bộ & Chỉ huy</title>
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <!-- Login Gate -->
+  <div id="login-screen" class="login-screen" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-shield">★</div>
+        <div>
+          <div style="font-size:18px;font-weight:700;">Công an số · Cổng Quản trị</div>
+          <div style="font-size:12px;color:#5c7067;">Phường Hòa Bình · Xác thực máy chủ (V2)</div>
+        </div>
+      </div>
+      <form id="admin-login-form">
+        <div class="field">
+          <label>Tên đăng nhập cán bộ</label>
+          <input id="ad-user" class="input" value="admin" required />
+        </div>
+        <div class="field">
+          <label>Mật khẩu</label>
+          <input id="ad-pass" type="password" class="input" value="123456" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Đăng nhập Cổng Quản trị</button>
+      </form>
+      <div class="quick-accounts">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:#5c7067;">Chọn nhanh tài khoản thử nghiệm (MK: 123456):</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" data-fill="admin">Quản trị (admin)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-fill="minh">CSKV Anh Minh (minh)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-fill="huong">CSKV Chị Hương (huong)</button>
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:12.5px;">
+        <a href="/app" style="color:#17694c;font-weight:600;text-decoration:none;">📱 Mở App Người dân (/app)</a>
+        <a href="/" style="color:#5c7067;text-decoration:none;">← Trang chọn cổng</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Admin Shell -->
+  <div id="admin-shell" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 36 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 2L32 8V19C32 28.2 26 35.4 18 38C10 35.4 4 28.2 4 19V8L18 2Z" fill="#173D30" stroke="#E5BE53" stroke-width="2.2"/>
+            <path d="M18 10.5L20.3 15.2L25.5 15.9L21.7 19.6L22.6 24.8L18 22.3L13.4 24.8L14.3 19.6L10.5 15.9L15.7 15.2L18 10.5Z" fill="#E5BE53"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Công an số</div>
+          <div class="brand-sub">CỔNG QUẢN LÝ</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <div class="nav-label">ĐIỀU HÀNH NGHIỆP VỤ</div>
+        <button class="nav-item active" data-view="dashboard" type="button">📊 Tổng quan & Thống kê</button>
+        <button class="nav-item" data-view="reports" type="button">📝 Xử lý phản ánh</button>
+        <button class="nav-item" data-view="areas" type="button">👮 CSKV & Địa bàn</button>
+        <button class="nav-item" data-view="announcements" type="button">📢 Cổng thông tin số</button>
+        <button class="nav-item" data-view="reception" type="button">📅 Lịch tiếp dân & Lãnh đạo</button>
+        <div class="nav-label admin-only">QUẢN TRỊ & BẢO MẬT (V2)</div>
+        <button class="nav-item admin-only" data-view="users" type="button">🔑 Tài khoản đơn vị</button>
+        <button class="nav-item admin-only" data-view="audit" type="button">🛡️ Nhật ký kiểm toán</button>
+        <button class="nav-item admin-only" data-view="qr" type="button">📱 Áp phích mã QR</button>
+      </nav>
+      <div class="sidebar-foot">
+        <a href="/app" class="foot-link">📱 Mở App Người dân (/app)</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="crumb"><span style="opacity:.7;">⊞</span> Cổng quản lý <span style="opacity:.45;">/</span> <strong id="crumb-title">Tổng quan</strong></div>
+        <div class="topbar-right">
+          <span id="admin-date-pill" class="date-pill"></span>
+          <span id="admin-user-pill" class="user-pill"></span>
+          <button id="btn-admin-pw" class="btn btn-outline btn-sm" type="button">🔑 Đổi mật khẩu</button>
+          <button id="btn-admin-logout" class="btn btn-outline btn-sm" type="button">⇄ Đổi tài khoản</button>
+        </div>
+      </header>
+      <main id="admin-main" class="main"></main>
+    </div>
+  </div>
+
+  <dialog id="admin-dialog" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="ad-modal-title">Chi tiết</strong>
+        <button id="ad-modal-close" class="modal-x" type="button">✕</button>
+      </div>
+      <div id="ad-modal-body" class="modal-body"></div>
+    </div>
+  </dialog>
+
+  <div id="toast-box" class="toast-box"></div>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

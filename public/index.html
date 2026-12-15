@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Công an số · Chọn cổng truy cập</title>
+  <style>
+    :root { --bg: #0f2920; --card: #ffffff; --emerald: #17694c; --gold: #e7c25b; --text: #14261f; --muted: #5c7067; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at top right, #1b5440, #0f2920 65%);
+      color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .wrap { max-width: 960px; width: 100%; }
+    .header { text-align: center; margin-bottom: 28px; }
+    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; background: rgba(231,194,91,0.16); color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 10px; }
+    h1 { margin: 0 0 8px; font-size: 32px; }
+    .sub { color: #c7ddd3; font-size: 15px; margin: 0; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 22px; }
+    .card { background: var(--card); color: var(--text); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 42px rgba(0,0,0,0.28); }
+    .card h2 { margin: 0; font-size: 21px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; width: fit-content; }
+    .pill-app { background: #e6f4ee; color: var(--emerald); }
+    .pill-admin { background: #fdf4df; color: #94620a; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 11px; text-decoration: none; font-weight: 700; font-size: 14.5px; margin-top: auto; }
+    .btn-green { background: var(--emerald); color: #fff; }
+    .btn-gold { background: var(--gold); color: #102a21; }
+    .creds { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 16px 20px; font-size: 13.5px; }
+    .creds h3 { margin: 0 0 10px; font-size: 14.5px; color: var(--gold); }
+    .cred-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .cred-item { background: rgba(0,0,0,0.22); border-radius: 9px; padding: 9px 12px; }
+    code { background: rgba(255,255,255,0.12); padding: 2px 6px; border-radius: 5px; font-size: 12.5px; }
+    @media (max-width: 720px) { .grid, .cred-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="badge">HỆ THỐNG FULL-STACK · BACKEND API + PHÂN QUYỀN V2</div>
+      <h1>Công an số · Phường Hòa Bình</h1>
+      <p class="sub">Kết nối chung một máy chủ Backend API, cơ sở dữ liệu tập trung và kiểm soát phân quyền chuẩn OWASP (10/10 ca kiểm thử)</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <span class="pill pill-app">📱 APP NGƯỜI DÂN (MOBILE-FIRST / QR)</span>
+        <h2>Ứng dụng dành cho Người dân</h2>
+        <p>Giao diện thiết kế dạng app di động cho người dân quét mã QR truy cập ngay: gọi khẩn cấp ca trực/113, gửi phản ánh kèm ảnh/video & chế độ ẩn danh, theo dõi tiến độ, tra CSKV từng tổ, Trợ lý ảo, Dịch vụ hành chính, Lịch tiếp dân và Truy nã/Người mất tích.</p>
+        <a class="btn btn-green" href="/app">Mở App Người dân (/app) →</a>
+      </div>
+
+      <div class="card">
+        <span class="pill pill-admin">🖥️ WEB QUẢN LÝ CÁN BỘ & CHỈ HUY</span>
+        <h2>Cổng quản trị Công an cơ sở</h2>
+        <p>Giao diện quản trị dành cho Cán bộ xử lý (CSKV) và Quản trị đơn vị: thống kê tình hình địa bàn, phân công/chuyển CSKV đúng tổ dân phố, tiếp nhận & phản hồi hồ sơ, gắn CSKV vào khu vực, duyệt cảnh báo lừa đảo, lập lịch tiếp dân, quản lý tài khoản và xem Nhật ký kiểm toán (Audit Log).</p>
+        <a class="btn btn-gold" href="/admin">Mở Web Quản lý (/admin) →</a>
+      </div>
+    </div>
+
+    <div class="creds">
+      <h3>Tài khoản thử nghiệm (Mật khẩu chung: <code>123456</code>)</h3>
+      <div class="cred-grid">
+        <div class="cred-item"><strong>Người dân (App):</strong><br/><code>lan</code> (Chị Lan - Tổ 3)<br/><code>nam</code> (Anh Nam - Tổ 3)</div>
+        <div class="cred-item"><strong>Cán bộ CSKV (Web):</strong><br/><code>minh</code> (Đại úy Minh - Tổ 3,4)<br/><code>huong</code> (Thượng úy Hương - Tổ 3,5)</div>
+        <div class="cred-item"><strong>Quản trị đơn vị (Web):</strong><br/><code>admin</code> (Trung tá Trưởng phường)</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

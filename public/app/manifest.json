@@ -1,0 +1,10 @@
+{
+  "name": "Công an số · Phường Hòa Bình",
+  "short_name": "Công an số",
+  "description": "Ứng dụng tiếp nhận, xử lý và theo dõi phản ánh của người dân tại Phường Hòa Bình",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#10382a",
+  "lang": "vi"
+}
