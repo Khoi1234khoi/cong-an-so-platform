@@ -60,7 +60,8 @@ function projectReport(db, user, report) {
     code: report.code,
     unit_id: report.unit_id,
     area_id: report.area_id,
-    area_name: area ? area.name : report.area_id,
+    area_name: report.locality ? report.locality : (area ? area.name : report.area_id),
+    locality: report.locality || '',
     category: report.category,
     title: report.title,
     location: report.location,
@@ -102,6 +103,7 @@ function sanitizeUser(u) {
     title: u.title || '',
     phone: u.phone || '',
     area_id: u.area_id || '',
+    locality: u.locality || '',
     shift: u.shift || '',
     active: Boolean(u.active),
     created_at: u.created_at

@@ -260,6 +260,56 @@ async function handleAPI(req, res, urlObj) {
     );
   }
 
+  if (method === 'POST' && pathname === '/api/auth/register') {
+    const body = await parseBody(req);
+    const username = String(body.username || '').trim().toLowerCase();
+    const fullName = String(body.full_name || '').trim();
+    const password = String(body.password || '');
+    const phone = String(body.phone || '').trim();
+    const locality = String(body.locality || '').trim();
+    const areaId = String(body.area_id || 'other').trim() || 'other';
+
+    if (!username || username.length < 3 || !/^[a-z0-9._-]+$/.test(username)) {
+      return sendJSON(res, 400, { error: 'Tên đăng nhập tối thiểu 3 ký tự (chữ không dấu, số, ., _, -).' });
+    }
+    if (!fullName || fullName.length < 2) {
+      return sendJSON(res, 400, { error: 'Vui lòng nhập họ và tên đầy đủ.' });
+    }
+    if (password.length < 6) {
+      return sendJSON(res, 400, { error: 'Mật khẩu phải có ít nhất 6 ký tự.' });
+    }
+    if (db.users.some((u) => u.username.toLowerCase() === username)) {
+      return sendJSON(res, 409, { error: 'Tên đăng nhập hoặc số điện thoại này đã được đăng ký.' });
+    }
+
+    const newUser = {
+      id: 'citizen_' + crypto.randomBytes(4).toString('hex'),
+      username,
+      role: 'citizen', // ALWAYS citizen on public registration!
+      unit_id: db.unit.id,
+      full_name: fullName,
+      phone,
+      area_id: areaId,
+      locality,
+      password_hash: hashPassword(password),
+      active: true,
+      created_at: nowISO()
+    };
+    db.users.push(newUser);
+    saveDB(db);
+
+    const token = crypto.randomBytes(24).toString('hex');
+    sessions.set(token, { userId: newUser.id, createdAt: nowISO() });
+    recordAudit(db, { unitId: newUser.unit_id, actorId: newUser.id, action: 'REGISTER_CITIZEN', resourceType: 'user', resourceId: newUser.id, result: 'ALLOW', ip });
+
+    return sendJSON(
+      res,
+      201,
+      { user: sanitizeUser(newUser), token },
+      { 'Set-Cookie': `cas_sid=${token}; Path=/; HttpOnly; SameSite=Lax` }
+    );
+  }
+
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const token = getSessionToken(req);
     if (token) sessions.delete(token);
@@ -477,8 +527,13 @@ async function handleAPI(req, res, urlObj) {
       return sendJSON(res, 429, { error: 'Bạn gửi phản ánh quá nhanh (tối đa 5 phản ánh / 10 phút). Vui lòng thử lại sau.' });
     }
     const body = await parseBody(req);
-    if (!body.title || !body.description || !body.area_id) {
-      return sendJSON(res, 400, { error: 'Vui lòng nhập đầy đủ tiêu đề, tổ dân phố và nội dung.' });
+    const areaId = String(body.area_id || 'other').trim();
+    const locality = String(body.locality || '').trim();
+    if (!body.title || !body.description || (!areaId && !locality)) {
+      return sendJSON(res, 400, { error: 'Vui lòng nhập đầy đủ tiêu đề, địa bàn và nội dung.' });
+    }
+    if (areaId === 'other' && !locality) {
+      return sendJSON(res, 400, { error: 'Vui lòng nhập Tỉnh/TP, Xã/Phường nơi xảy ra sự việc.' });
     }
     const repId = 'rep-' + crypto.randomBytes(4).toString('hex');
     const code = `PA-2026-${String(27 + db.reports.length).padStart(4, '0')}`;
@@ -489,7 +544,8 @@ async function handleAPI(req, res, urlObj) {
       citizen_id: user.id, // ALWAYS from session, NEVER from body!
       is_anonymous: isAnon,
       unit_id: user.unit_id,
-      area_id: String(body.area_id),
+      area_id: areaId,
+      locality: areaId === 'other' ? locality : '',
       category: String(body.category || 'An ninh trật tự khu dân cư'),
       title: String(body.title).trim(),
       location: String(body.location || '').trim(),
@@ -601,7 +657,7 @@ async function handleAPI(req, res, urlObj) {
       }
       const targetId = String(body.officer_id || '');
       const target = db.users.find((u) => u.id === targetId && u.role === 'officer' && u.active && u.unit_id === user.unit_id);
-      const handlesArea = db.officer_areas.some((oa) => oa.officer_id === targetId && oa.area_id === report.area_id);
+      const handlesArea = report.area_id === 'other' || db.officer_areas.some((oa) => oa.officer_id === targetId && oa.area_id === report.area_id);
       if (!target || !handlesArea) {
         return sendJSON(res, 400, { error: 'Cán bộ được chọn không hoạt động hoặc không phụ trách địa bàn này.' });
       }
@@ -807,7 +863,7 @@ async function handleAPI(req, res, urlObj) {
       time: String(body.time || '08:00 – 11:30').trim(),
       officer: String(body.officer).trim(),
       position: String(body.position || 'Cán bộ tiếp dân').trim(),
-      room: String(body.room || 'Phòng Tiếp công dân – CAP Hòa Bình').trim(),
+      room: String(body.room || 'Phòng Tiếp công dân – Công an cấp cơ sở').trim(),
       topic: String(body.topic).trim(),
       status: 'Đã lên lịch'
     };

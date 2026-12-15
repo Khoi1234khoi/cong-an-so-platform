@@ -45,9 +45,9 @@ function createSeedData() {
   return {
     unit: {
       id: 'ward_hoabinh',
-      name: 'Phường Hòa Bình',
-      hotline: '024 3825 1113',
-      address: 'Số 18 Đường Hòa Bình, Phường Hòa Bình'
+      name: 'Công an cấp cơ sở · Toàn quốc',
+      hotline: '113 / 069 234 1113',
+      address: 'Hệ thống kết nối Công an xã, phường, thị trấn trên toàn quốc'
     },
     users: [
       {

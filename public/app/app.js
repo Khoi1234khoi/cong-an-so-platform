@@ -13,7 +13,7 @@
     repFilter: 'all',
     mgrAreaTab: 'areas',
     chat: [
-      { sender: 'bot', text: 'Xin chào! Tôi là Trợ lý ảo Công an Phường Hòa Bình. Bạn cứ hỏi tự nhiên như: nhà ở đường nào thì ai là CSKV, làm tạm trú mất bao lâu, hàng xóm mở loa ồn xử lý sao, hoặc kiểm tra tiến độ phản ánh của bạn nhé!' }
+      { sender: 'bot', text: 'Xin chào! Tôi là Trợ lý ảo Công an số. Bạn cứ hỏi tự nhiên về thủ tục tạm trú/thường trú, Căn cước/VNeID, cách gửi phản ánh ANTT trên toàn quốc, tra cứu CSKV hoặc kiểm tra tiến độ hồ sơ của bạn nhé!' }
     ],
     chatSuggestions: [
       'Nhà ở phố Trần Phú ai là CSKV?',
@@ -198,92 +198,166 @@
     });
   }
 
-  function openLoginModal() {
-    openModal(
-      'Đăng nhập Công an số',
-      `
-      <form id="login-form">
-        <div class="field">
-          <label>Tên đăng nhập</label>
-          <input id="lg-user" class="input" value="lan" required />
+  function openLoginModal(initialMode = 'login') {
+    let mode = initialMode;
+    const renderAuthModal = () => {
+      openModal(
+        mode === 'register' ? 'Đăng ký tài khoản Người dân' : 'Đăng nhập Công an số',
+        `
+        <div style="display:flex;gap:6px;margin-bottom:12px;">
+          <button type="button" id="tab-auth-login" class="btn ${mode === 'login' ? 'btn-primary' : 'btn-outline'} btn-sm" style="flex:1;">Đăng nhập</button>
+          <button type="button" id="tab-auth-reg" class="btn ${mode === 'register' ? 'btn-primary' : 'btn-outline'} btn-sm" style="flex:1;">Đăng ký Người dân</button>
         </div>
-        <div class="field">
-          <label>Mật khẩu</label>
-          <input id="lg-pass" type="password" class="input" value="123456" required />
-        </div>
-        <div class="quick-acc-group">
-          <div class="quick-acc-label">Chọn nhanh tài khoản thử nghiệm (MK: 123456):</div>
-          <div class="quick-acc-row">
-            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="lan">👤 Người dân (lan)</button>
-            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="nam">👤 Người dân (nam)</button>
-            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="minh">👮 CSKV (minh)</button>
-            <button type="button" class="btn btn-outline btn-sm" data-fill-acc="huong">👮 CSKV (huong)</button>
-            <button type="button" class="btn btn-gold btn-sm" data-fill-acc="admin">🛡️ Quản trị (admin)</button>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Đăng nhập</button>
-        ${appState.user ? `<button type="button" id="btn-modal-logout" class="btn btn-outline btn-full" style="margin-top:8px;">Đăng xuất (Về chế độ Khách)</button>` : ''}
-      </form>
-      `
-    );
-    const btnModalLogout = document.getElementById('btn-modal-logout');
-    if (btnModalLogout) {
-      btnModalLogout.addEventListener('click', async () => {
-        await api('/api/auth/logout', { method: 'POST' });
-        closeModal();
-        toast('Đã đăng xuất');
-        await refreshData();
-      });
-    }
-    document.querySelectorAll('[data-fill-acc]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.getElementById('lg-user').value = btn.dataset.fillAcc;
-        document.getElementById('lg-pass').value = '123456';
-      });
-    });
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await api('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            username: document.getElementById('lg-user').value.trim(),
-            password: document.getElementById('lg-pass').value
-          })
+        ${
+          mode === 'register'
+            ? `
+          <form id="register-form">
+            <div class="field">
+              <label>Họ và tên *</label>
+              <input id="rg-name" class="input" required placeholder="Nguyễn Văn A" />
+            </div>
+            <div class="field">
+              <label>Tên đăng nhập hoặc Số điện thoại *</label>
+              <input id="rg-user" class="input" required placeholder="ví dụ: 0912345678 hoặc nguyenvana" />
+            </div>
+            <div class="field">
+              <label>Số điện thoại liên hệ</label>
+              <input id="rg-phone" class="input" placeholder="09xx xxx xxx" />
+            </div>
+            <div class="field">
+              <label>Địa bàn cư trú (Tỉnh/TP – Xã/Phường/Thị trấn) *</label>
+              <input id="rg-locality" class="input" required placeholder="Ví dụ: Phường Bến Nghé, TP.HCM hoặc Xã Ea Kao, Đắk Lắk" />
+            </div>
+            <div class="field">
+              <label>Mật khẩu (>= 6 ký tự) *</label>
+              <input id="rg-pass" type="password" class="input" required minlength="6" placeholder="Nhập mật khẩu..." />
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Tạo tài khoản &amp; Đăng nhập ngay</button>
+          </form>
+          `
+            : `
+          <form id="login-form">
+            <div class="field">
+              <label>Tên đăng nhập</label>
+              <input id="lg-user" class="input" value="lan" required />
+            </div>
+            <div class="field">
+              <label>Mật khẩu</label>
+              <input id="lg-pass" type="password" class="input" value="123456" required />
+            </div>
+            <div class="quick-acc-group">
+              <div class="quick-acc-label">Chọn nhanh tài khoản mẫu (MK: 123456):</div>
+              <div class="quick-acc-row">
+                <button type="button" class="btn btn-outline btn-sm" data-fill-acc="lan">👤 Người dân (lan)</button>
+                <button type="button" class="btn btn-outline btn-sm" data-fill-acc="nam">👤 Người dân (nam)</button>
+                <button type="button" class="btn btn-outline btn-sm" data-fill-acc="minh">👮 CSKV (minh)</button>
+                <button type="button" class="btn btn-outline btn-sm" data-fill-acc="huong">👮 CSKV (huong)</button>
+                <button type="button" class="btn btn-gold btn-sm" data-fill-acc="admin">🛡️ Quản trị (admin)</button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Đăng nhập</button>
+            ${appState.user ? `<button type="button" id="btn-modal-logout" class="btn btn-outline btn-full" style="margin-top:8px;">Đăng xuất (Về chế độ Khách)</button>` : ''}
+          </form>
+          `
+        }
+        `
+      );
+      document.getElementById('tab-auth-login').addEventListener('click', () => { mode = 'login'; renderAuthModal(); });
+      document.getElementById('tab-auth-reg').addEventListener('click', () => { mode = 'register'; renderAuthModal(); });
+
+      const btnModalLogout = document.getElementById('btn-modal-logout');
+      if (btnModalLogout) {
+        btnModalLogout.addEventListener('click', async () => {
+          await api('/api/auth/logout', { method: 'POST' });
+          closeModal();
+          toast('Đã đăng xuất');
+          await refreshData();
         });
-        closeModal();
-        toast('Đăng nhập thành công!');
-        await refreshData();
-      } catch (err) {
-        toast(err.message);
       }
-    });
+      document.querySelectorAll('[data-fill-acc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.getElementById('lg-user').value = btn.dataset.fillAcc;
+          document.getElementById('lg-pass').value = '123456';
+        });
+      });
+      const lgForm = document.getElementById('login-form');
+      if (lgForm) {
+        lgForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api('/api/auth/login', {
+              method: 'POST',
+              body: JSON.stringify({
+                username: document.getElementById('lg-user').value.trim(),
+                password: document.getElementById('lg-pass').value
+              })
+            });
+            closeModal();
+            toast('Đăng nhập thành công!');
+            await refreshData();
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+      }
+      const rgForm = document.getElementById('register-form');
+      if (rgForm) {
+        rgForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api('/api/auth/register', {
+              method: 'POST',
+              body: JSON.stringify({
+                full_name: document.getElementById('rg-name').value.trim(),
+                username: document.getElementById('rg-user').value.trim(),
+                phone: document.getElementById('rg-phone').value.trim(),
+                locality: document.getElementById('rg-locality').value.trim(),
+                area_id: 'other',
+                password: document.getElementById('rg-pass').value
+              })
+            });
+            closeModal();
+            toast('Đăng ký tài khoản thành công!');
+            await refreshData();
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+      }
+    };
+    renderAuthModal();
   }
 
   function openNewReportModal(prefill = {}) {
     if (!appState.user || appState.user.role !== 'citizen') {
-      toast('Vui lòng đăng nhập tài khoản Người dân để gửi phản ánh.');
-      openLoginModal();
+      toast('Vui lòng đăng nhập hoặc đăng ký tài khoản Người dân để gửi phản ánh.');
+      openLoginModal('register');
       return;
     }
     const areas = (appState.overview && appState.overview.areas) || [];
+    const defaultArea = appState.user.area_id || 'other';
     openModal(
       'Gửi phản ánh, góp ý mới',
       `
       <form id="rep-form">
         <div class="field">
           <label>Tiêu đề *</label>
-          <input id="rf-title" class="input" required value="${esc(prefill.title || '')}" placeholder="Ví dụ: Đỗ xe cản lối đi..." />
+          <input id="rf-title" class="input" required value="${esc(prefill.title || '')}" placeholder="Ví dụ: Đỗ xe cản lối đi, mất ANTT..." />
         </div>
         <div class="field">
-          <label>Tổ dân phố *</label>
+          <label>Địa bàn tiếp nhận *</label>
           <select id="rf-area" class="select">
-            ${areas.map((a) => `<option value="${esc(a.id)}" ${a.id === (appState.user.area_id || 'to-3') ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+            <option value="other" ${defaultArea === 'other' ? 'selected' : ''}>🌍 Địa bàn khác (Tự nhập Tỉnh/TP, Xã/Phường)</option>
+            ${areas.map((a) => `<option value="${esc(a.id)}" ${a.id === defaultArea ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
           </select>
+        </div>
+        <div class="field" id="rf-locality-wrap" ${defaultArea === 'other' ? '' : 'hidden'}>
+          <label>Tỉnh/TP – Xã/Phường/Thị trấn *</label>
+          <input id="rf-locality" class="input" value="${esc(appState.user.locality || '')}" placeholder="Ví dụ: Phường Tân Lập, TP. Buôn Ma Thuột, Đắk Lắk" />
         </div>
         <div class="field">
           <label>Địa điểm cụ thể</label>
-          <input id="rf-loc" class="input" placeholder="Ngõ, số nhà, khu vực..." />
+          <input id="rf-loc" class="input" placeholder="Số nhà, đường, thôn/tổ dân phố..." />
         </div>
         <div class="field">
           <label>Nội dung chi tiết *</label>
@@ -305,6 +379,12 @@
       `
     );
 
+    const areaSel = document.getElementById('rf-area');
+    const locWrap = document.getElementById('rf-locality-wrap');
+    areaSel.addEventListener('change', () => {
+      locWrap.hidden = areaSel.value !== 'other';
+    });
+
     document.getElementById('rep-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -322,7 +402,8 @@
           method: 'POST',
           body: JSON.stringify({
             title: document.getElementById('rf-title').value.trim(),
-            area_id: document.getElementById('rf-area').value,
+            area_id: areaSel.value,
+            locality: document.getElementById('rf-locality').value.trim(),
             location: document.getElementById('rf-loc').value.trim(),
             description: document.getElementById('rf-desc').value.trim(),
             is_anonymous: document.getElementById('rf-anon').checked,
@@ -691,7 +772,7 @@
     const priority = appState.reports.filter((r) => !['closed', 'rejected'].includes(r.status)).slice(0, 5);
 
     return `
-      <div class="sec-title">Tổng quan nghiệp vụ · ${u.role === 'unit_admin' ? 'Toàn phường' : 'Địa bàn phụ trách'}</div>
+      <div class="sec-title">Tổng quan nghiệp vụ · ${u.role === 'unit_admin' ? 'Toàn hệ thống' : 'Địa bàn phụ trách'}</div>
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-num">${total}</div><div class="kpi-lbl">Tổng phản ánh</div></div>
         <div class="kpi-card"><div class="kpi-num" style="color:#94620a;">${waiting}</div><div class="kpi-lbl">Chờ phân công / nhận</div></div>
@@ -1075,13 +1156,14 @@
           <strong>${u ? esc(u.full_name) : 'Khách vãng lai'}</strong>
           <span class="pill ${isManager() ? 'pill-amber' : 'pill-green'}">${esc(roleLabel(u ? u.role : 'guest'))}</span>
         </div>
-        <div class="meta" style="margin:4px 0 12px;">${u ? `Tài khoản: ${esc(u.username)} · SĐT: ${esc(u.phone || 'Chưa cập nhật')}` : 'Đăng nhập bằng tài khoản Người dân, CSKV hoặc Quản trị đơn vị ngay trên ứng dụng này.'}</div>
+        <div class="meta" style="margin:4px 0 12px;">${u ? `Tài khoản: ${esc(u.username)} · SĐT: ${esc(u.phone || 'Chưa cập nhật')}${u.locality ? ` · Địa bàn: ${esc(u.locality)}` : ''}` : 'Mọi công dân trên toàn quốc đều có thể đăng ký tài khoản hoặc đăng nhập để gửi phản ánh.'}</div>
         ${
           u
             ? `<button id="btn-chpw-prof" class="btn btn-primary btn-full" style="margin-bottom:8px;" type="button">🔑 Đổi mật khẩu</button>
                <button id="btn-switch-acc" class="btn btn-outline btn-full" style="margin-bottom:8px;" type="button">⇄ Chuyển tài khoản khác</button>
                <button id="btn-logout-prof" class="btn btn-outline btn-full" type="button">Đăng xuất</button>`
-            : `<button id="btn-login-prof" class="btn btn-primary btn-full" type="button">Đăng nhập ngay</button>`
+            : `<button id="btn-login-prof" class="btn btn-primary btn-full" style="margin-bottom:8px;" type="button">Đăng nhập ngay</button>
+               <button id="btn-reg-prof" class="btn btn-outline btn-full" type="button">✨ Đăng ký tài khoản Người dân mới</button>`
         }
       </div>
       ${
@@ -1140,13 +1222,16 @@
     if (btnNewRep) btnNewRep.addEventListener('click', () => openNewReportModal());
 
     const btnPromptLogin = document.getElementById('btn-prompt-login') || document.getElementById('btn-login-prof');
-    if (btnPromptLogin) btnPromptLogin.addEventListener('click', openLoginModal);
+    if (btnPromptLogin) btnPromptLogin.addEventListener('click', () => openLoginModal('login'));
+
+    const btnRegProf = document.getElementById('btn-reg-prof');
+    if (btnRegProf) btnRegProf.addEventListener('click', () => openLoginModal('register'));
 
     const btnLoginMgr = document.getElementById('btn-login-mgr');
-    if (btnLoginMgr) btnLoginMgr.addEventListener('click', openLoginModal);
+    if (btnLoginMgr) btnLoginMgr.addEventListener('click', () => openLoginModal('login'));
 
     const btnSwitchAcc = document.getElementById('btn-switch-acc');
-    if (btnSwitchAcc) btnSwitchAcc.addEventListener('click', openLoginModal);
+    if (btnSwitchAcc) btnSwitchAcc.addEventListener('click', () => openLoginModal('login'));
 
     document.querySelectorAll('[data-open-mgr-rep]').forEach((el) => {
       el.addEventListener('click', () => openMgrReportModal(el.dataset.openMgrRep));

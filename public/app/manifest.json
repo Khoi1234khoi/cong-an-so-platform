@@ -1,7 +1,7 @@
 {
-  "name": "Công an số · Phường Hòa Bình",
+  "name": "Công an số · Công an cơ sở Toàn quốc",
   "short_name": "Công an số",
-  "description": "Ứng dụng tiếp nhận, xử lý và theo dõi phản ánh của người dân tại Phường Hòa Bình",
+  "description": "Ứng dụng kết nối toàn dân với lực lượng Công an cấp cơ sở trên mọi địa bàn",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f3f6f4",

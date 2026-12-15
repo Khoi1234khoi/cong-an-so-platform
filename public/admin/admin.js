@@ -25,7 +25,7 @@
     reports: 'Điều phối & Xử lý phản ánh',
     areas: 'Cảnh sát khu vực & Địa bàn',
     announcements: 'Quản lý Cổng thông tin số',
-    reception: 'Lịch tiếp dân & Lãnh đạo phường',
+    reception: 'Lịch tiếp dân & Lãnh đạo đơn vị',
     users: 'Quản lý tài khoản đơn vị',
     audit: 'Nhật ký kiểm toán (Audit Log)',
     qr: 'Áp phích mã QR truy cập App Người dân'
@@ -398,8 +398,8 @@
     return `
       <div class="page-head">
         <div>
-          <h1>Lịch tiếp dân & Danh sách Lãnh đạo phường</h1>
-          <p>Gắn cán bộ tiếp dân lên hệ thống và thống kê thông tin lãnh đạo Phường Hòa Bình.</p>
+          <h1>Lịch tiếp dân & Danh sách Lãnh đạo đơn vị</h1>
+          <p>Gắn cán bộ tiếp dân lên hệ thống và quản lý thông tin chỉ huy Công an cấp cơ sở.</p>
         </div>
         ${st.user.role === 'unit_admin' ? `<button class="btn btn-primary" id="btn-add-rec" type="button">+ Gắn cán bộ tiếp dân</button>` : ''}
       </div>
