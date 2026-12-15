@@ -2,7 +2,18 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { loadDB, saveDB, UPLOAD_DIR, hashPassword, verifyPassword, nowVN, nowISO } = require('./db');
+const {
+  initDB,
+  isPostgresEnabled,
+  loadDB,
+  saveDB,
+  saveAttachmentFile,
+  readAttachmentFile,
+  hashPassword,
+  verifyPassword,
+  nowVN,
+  nowISO
+} = require('./db');
 const { recordAudit, canViewReport, projectReport, sanitizeUser } = require('./authz');
 const { generateChatReply } = require('./chatbot');
 
@@ -10,8 +21,7 @@ const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.PORT || 4173);
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
-// In-memory session store: token -> { userId, createdAt }
-const sessions = new Map();
+// Persistent sessions stored in db.sessions (synced to PostgreSQL when DATABASE_URL is set)
 // In-memory rate limiter for POST /api/reports: key -> array of timestamps (ms)
 const reportRateMap = new Map();
 const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
@@ -109,8 +119,9 @@ function getClientIP(req) {
 // Always re-fetches user from DB and checks active===true on EVERY request! (Test Case 9)
 function resolveAuth(req, db) {
   const token = getSessionToken(req);
-  if (!token || !sessions.has(token)) return { user: null, locked: false, token: null };
-  const sess = sessions.get(token);
+  const store = db.sessions || {};
+  if (!token || !store[token]) return { user: null, locked: false, token: null };
+  const sess = store[token];
   const user = db.users.find((u) => u.id === sess.userId);
   if (!user) return { user: null, locked: false, token };
   if (!user.active) return { user, locked: true, token };
@@ -232,6 +243,16 @@ async function handleAPI(req, res, urlObj) {
   const pathname = urlObj.pathname;
   const ip = getClientIP(req);
 
+  // 0. HEALTH CHECK
+  if (method === 'GET' && pathname === '/api/health') {
+    return sendJSON(res, 200, {
+      ok: true,
+      storage: isPostgresEnabled() ? 'postgresql' : 'local-json',
+      users: (db.users || []).length,
+      reports: (db.reports || []).length
+    });
+  }
+
   // 1. AUTH ROUTES
   if (method === 'POST' && pathname === '/api/auth/login') {
     const body = await parseBody(req);
@@ -249,7 +270,9 @@ async function handleAPI(req, res, urlObj) {
     }
 
     const token = crypto.randomBytes(24).toString('hex');
-    sessions.set(token, { userId: user.id, createdAt: nowISO() });
+    if (!db.sessions) db.sessions = {};
+    db.sessions[token] = { userId: user.id, createdAt: nowISO() };
+    saveDB(db);
     recordAudit(db, { unitId: user.unit_id, actorId: user.id, action: 'LOGIN_SUCCESS', resourceType: 'auth', resourceId: user.id, result: 'ALLOW', ip });
 
     return sendJSON(
@@ -299,7 +322,9 @@ async function handleAPI(req, res, urlObj) {
     saveDB(db);
 
     const token = crypto.randomBytes(24).toString('hex');
-    sessions.set(token, { userId: newUser.id, createdAt: nowISO() });
+    if (!db.sessions) db.sessions = {};
+    db.sessions[token] = { userId: newUser.id, createdAt: nowISO() };
+    saveDB(db);
     recordAudit(db, { unitId: newUser.unit_id, actorId: newUser.id, action: 'REGISTER_CITIZEN', resourceType: 'user', resourceId: newUser.id, result: 'ALLOW', ip });
 
     return sendJSON(
@@ -312,7 +337,10 @@ async function handleAPI(req, res, urlObj) {
 
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const token = getSessionToken(req);
-    if (token) sessions.delete(token);
+    if (token && db.sessions && db.sessions[token]) {
+      delete db.sessions[token];
+      saveDB(db);
+    }
     return sendJSON(
       res,
       200,
@@ -569,7 +597,7 @@ async function handleAPI(req, res, urlObj) {
       const ext = path.extname(att.file_name || '').replace(/[^a-z0-9.]/gi, '') || '.bin';
       const attId = 'att-' + crypto.randomBytes(4).toString('hex');
       const storageKey = `${attId}${ext}`;
-      fs.writeFileSync(path.join(UPLOAD_DIR, storageKey), buf);
+      saveAttachmentFile(storageKey, mime, buf);
       db.report_attachments.push({
         id: attId,
         report_id: repId,
@@ -612,14 +640,14 @@ async function handleAPI(req, res, urlObj) {
       recordAudit(db, { unitId: user.unit_id, actorId: user.id, action: 'DOWNLOAD_ATTACHMENT', resourceType: 'attachment', resourceId: attId, result: 'DENY_403', ip });
       return sendJSON(res, 403, { error: 'Bạn không có quyền truy cập tệp đính kèm này.' });
     }
-    const filePath = path.join(UPLOAD_DIR, att.storage_key);
-    if (!fs.existsSync(filePath)) return sendJSON(res, 404, { error: 'Tệp không tồn tại trên máy chủ.' });
+    const fileBuf = await readAttachmentFile(att.storage_key);
+    if (!fileBuf) return sendJSON(res, 404, { error: 'Tệp không tồn tại trên máy chủ.' });
     res.writeHead(200, {
       'Content-Type': att.mime_type,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff'
     });
-    return fs.createReadStream(filePath).pipe(res);
+    return res.end(fileBuf);
   }
 
   // Single report detail (Test Cases 1, 5, 8)
@@ -987,11 +1015,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  loadDB();
-  server.listen(PORT, HOST, () => {
-    console.log(`Cong an so Full-Stack Platform running at http://${HOST}:${PORT}/`);
-    console.log(`  - Citizen App: http://${HOST}:${PORT}/app`);
-    console.log(`  - Admin/Officer Web: http://${HOST}:${PORT}/admin`);
+  initDB().then(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`Cong an so Full-Stack Platform running at http://${HOST}:${PORT}/ (storage: ${isPostgresEnabled() ? 'postgresql' : 'local-json'})`);
+      console.log(`  - Unified App: http://${HOST}:${PORT}/`);
+      console.log(`  - Desktop Admin: http://${HOST}:${PORT}/admin`);
+    });
   });
 }
 

@@ -387,33 +387,177 @@ function createSeedData() {
 }
 
 let dbCache = null;
+let pgPool = null;
+let pgReady = false;
+let pgWriteChain = Promise.resolve();
+
+function getPgPool() {
+  if (pgPool) return pgPool;
+  const connStr = (process.env.DATABASE_URL || '').trim();
+  if (!connStr) return null;
+  let Pool;
+  try {
+    ({ Pool } = require('pg'));
+  } catch (_) {
+    console.warn('[DB] pg package not installed; falling back to local db.json');
+    return null;
+  }
+  const isLocal = /localhost|127\.0\.0\.1/i.test(connStr);
+  pgPool = new Pool({
+    connectionString: connStr,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000
+  });
+  pgPool.on('error', (err) => {
+    console.error('[DB] PostgreSQL pool error:', err.message);
+  });
+  return pgPool;
+}
+
+function isPostgresEnabled() {
+  return pgReady;
+}
+
+async function initDB() {
+  const pool = getPgPool();
+  if (!pool) {
+    loadDB();
+    return dbCache;
+  }
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_state (
+        key TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS app_files (
+        storage_key TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL,
+        data_base64 TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const res = await pool.query('SELECT data FROM app_state WHERE key = $1', ['main']);
+    if (res.rows.length > 0 && res.rows[0].data) {
+      dbCache = res.rows[0].data;
+      if (!dbCache.sessions) dbCache.sessions = {};
+      fs.writeFileSync(DB_FILE, JSON.stringify(dbCache, null, 2), 'utf8');
+      console.log(`[DB] Loaded persistent state from PostgreSQL (${(dbCache.users || []).length} users, ${(dbCache.reports || []).length} reports).`);
+    } else {
+      dbCache = createSeedData();
+      dbCache.sessions = {};
+      fs.writeFileSync(DB_FILE, JSON.stringify(dbCache, null, 2), 'utf8');
+      await pool.query(
+        'INSERT INTO app_state (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()',
+        ['main', JSON.stringify(dbCache)]
+      );
+      const samplePath = path.join(UPLOAD_DIR, 'sample_pa_0026.svg');
+      if (fs.existsSync(samplePath)) {
+        const sampleBuf = fs.readFileSync(samplePath);
+        await pool.query(
+          'INSERT INTO app_files (storage_key, mime_type, data_base64) VALUES ($1, $2, $3) ON CONFLICT (storage_key) DO NOTHING',
+          ['sample_pa_0026.svg', 'image/svg+xml', sampleBuf.toString('base64')]
+        );
+      }
+      console.log('[DB] Seeded initial state into PostgreSQL.');
+    }
+    pgReady = true;
+    return dbCache;
+  } catch (err) {
+    console.error('[DB] Failed to connect PostgreSQL, falling back to local db.json:', err.message);
+    pgReady = false;
+    loadDB();
+    return dbCache;
+  }
+}
 
 function loadDB() {
   if (dbCache) return dbCache;
   if (!fs.existsSync(DB_FILE)) {
     dbCache = createSeedData();
+    dbCache.sessions = {};
     saveDB(dbCache);
     return dbCache;
   }
   dbCache = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  if (!dbCache.sessions) dbCache.sessions = {};
   return dbCache;
 }
 
 function saveDB(data) {
   dbCache = data;
+  if (!dbCache.sessions) dbCache.sessions = {};
   fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf8');
+  if (pgReady && pgPool) {
+    const payload = JSON.stringify(data);
+    pgWriteChain = pgWriteChain
+      .then(() =>
+        pgPool.query(
+          'INSERT INTO app_state (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()',
+          ['main', payload]
+        )
+      )
+      .catch((err) => {
+        console.error('[DB] PostgreSQL save error:', err.message);
+      });
+  }
+}
+
+function saveAttachmentFile(storageKey, mimeType, buffer) {
+  fs.writeFileSync(path.join(UPLOAD_DIR, storageKey), buffer);
+  if (pgReady && pgPool) {
+    const b64 = buffer.toString('base64');
+    pgWriteChain = pgWriteChain
+      .then(() =>
+        pgPool.query(
+          'INSERT INTO app_files (storage_key, mime_type, data_base64) VALUES ($1, $2, $3) ON CONFLICT (storage_key) DO UPDATE SET mime_type = EXCLUDED.mime_type, data_base64 = EXCLUDED.data_base64',
+          [storageKey, mimeType, b64]
+        )
+      )
+      .catch((err) => {
+        console.error('[DB] PostgreSQL file save error:', err.message);
+      });
+  }
+}
+
+async function readAttachmentFile(storageKey) {
+  const filePath = path.join(UPLOAD_DIR, storageKey);
+  if (fs.existsSync(filePath)) {
+    return fs.readFileSync(filePath);
+  }
+  if (pgReady && pgPool) {
+    try {
+      const res = await pgPool.query('SELECT data_base64 FROM app_files WHERE storage_key = $1', [storageKey]);
+      if (res.rows.length > 0 && res.rows[0].data_base64) {
+        const buf = Buffer.from(res.rows[0].data_base64, 'base64');
+        fs.writeFileSync(filePath, buf);
+        return buf;
+      }
+    } catch (err) {
+      console.error('[DB] PostgreSQL file read error:', err.message);
+    }
+  }
+  return null;
 }
 
 function resetDB() {
   dbCache = createSeedData();
+  dbCache.sessions = {};
   saveDB(dbCache);
   return dbCache;
 }
 
 module.exports = {
   UPLOAD_DIR,
+  initDB,
+  isPostgresEnabled,
   loadDB,
   saveDB,
+  saveAttachmentFile,
+  readAttachmentFile,
   resetDB,
   hashPassword,
   verifyPassword,

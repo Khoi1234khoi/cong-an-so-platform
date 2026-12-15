@@ -3,8 +3,10 @@ services:
     name: cong-an-so-phuong-hoa-binh
     runtime: node
     plan: free
-    buildCommand: ""
+    buildCommand: npm install
     startCommand: node backend/server.js
     envVars:
       - key: NODE_ENV
         value: production
+      - key: DATABASE_URL
+        sync: false
